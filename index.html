@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, maximum-scale=1.0, minimum-scale=1.0">
+    <title>Stratejik Sızma V11.0 - Akraba Harbi</title>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+    <style>
+        body { 
+            background: #060913; 
+            color: #d1d5db; 
+            font-family: 'Courier New', monospace; 
+            text-align: center; 
+            margin: 0; 
+            padding: 8px; 
+            touch-action: none; 
+            -webkit-user-select: none;
+            user-select: none;
+        }
+        .panel { background: #0f172a; border: 2px solid #334155; border-radius: 12px; padding: 20px; max-width: 350px; margin: 15px auto; box-shadow: 0 0 25px rgba(0,0,0,0.7); }
+        .game-board { display: none; flex-direction: column; align-items: center; gap: 8px; }
+        .grids-container { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+        
+        .grid { display: grid; grid-template-columns: repeat(10, 30px); gap: 2px; background: #1e293b; padding: 4px; border-radius: 6px; border: 2px solid #475569; }
+        .cell { 
+            width: 30px; 
+            height: 30px; 
+            background: #020617; 
+            border: 1px solid #1e293b; 
+            border-radius: 3px; 
+            cursor: pointer; 
+            display: flex; 
+            align-items: center; 
+            justify-content: center; 
+            font-size: 11px; 
+            font-weight: bold; 
+            color: #fff; 
+            position: relative; 
+            touch-action: none;
+            -webkit-tap-highlight-color: transparent; 
+        }
+        
+        /* Birliklerin Renk Kodları */
+        .cell.T { background: #15803d !important; border: 1px solid #22c55e !important; } 
+        .cell.R { background: #1d4ed8 !important; border: 1px solid #3b82f6 !important; } 
+        .cell.K { background: #6b21a8 !important; border: 1px solid #a855f7 !important; } 
+        .cell.komando { background: #059669 !important; border: 2px solid #34d399 !important; box-shadow: 0 0 8px #34d399; color: #fff !important; }
+        .cell.selected { background: #2563eb !important; border: 2px solid #60a5fa !important; box-shadow: 0 0 12px #60a5fa; }
+        .cell.dead { background: #3f1d1d !important; color: #ef4444 !important; border-color: #ef4444 !important; }
+
+        .control-box { background: #0f172a; padding: 8px; border-radius: 8px; border: 1px solid #334155; width: 320px; margin: 5px auto; font-size: 12px; }
+        .btn-group { display: flex; justify-content: center; gap: 4px; margin: 5px 0; }
+        .sub-btn { padding: 12px 10px; font-size: 11px; font-weight: bold; border: 1px solid #475569; background: #1e293b; color: white; border-radius: 4px; cursor: pointer; flex: 1; touch-action: none; -webkit-tap-highlight-color: transparent; }
+        .sub-btn.active { background: #ea580c; color: white; border-color: #f97316; }
+        
+        .nav-btn { padding: 16px; font-size: 16px; font-weight: bold; background: #1e293b; border: 2px solid #475569; color: white; border-radius: 6px; cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent; }
+        .nav-btn:active { background: #3b82f6; }
+
+        input { padding: 12px; width: 80%; margin: 8px 0; background: #1e293b; border: 1px solid #475569; color: white; text-align: center; border-radius: 6px; font-weight: bold; font-size: 16px; }
+        button.main-btn { padding: 14px; margin: 8px; color: white; cursor: pointer; font-weight: bold; border-radius: 6px; width: 90%; font-size: 13px; touch-action: none; -webkit-tap-highlight-color: transparent; }
+        .mode-bot { background: linear-gradient(135deg, #b45309, #d97706); border: 1px solid #f59e0b; }
+        .mode-online { background: linear-gradient(135deg, #047857, #10b981); border: 1px solid #34d399; }
+        
+        #log { height: 80px; width: 320px; overflow-y: auto; font-size: 11px; border: 1px solid #334155; padding: 6px; margin: 5px auto; color: #34d399; background: #020617; text-align: left; border-radius: 5px; }
+        .badge { background: #1e293b; border: 1px solid #475569; padding: 4px 10px; border-radius: 12px; font-size: 11px; color: #fbbf24; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <div id="menu-screen" class="panel">
+        <h2 style="color: #ef4444; margin-top:0; letter-spacing: 1px;">STRATEJİK SIZMA V11.0</h2>
+        <p style="font-size:11px; color:#94a3b8; margin-bottom:20px;">Akraba Muharebe Alanı</p>
+        <button class="main-btn mode-bot" id="btn-play-bot">🤖 BOTA KARŞI OYNA</button>
+        <button class="main-btn mode-online" id="btn-show-lobby">📡 ARKADAŞINLA OYNA</button>
+    </div>
+
+    <div id="lobby-screen" class="panel" style="display:none;">
+        <h3 style="color:#34d399; margin-top:0;">HAREKAT ODASI</h3>
+        <button class="main-btn mode-online" id="btn-create-room">➕ ODA KODU OLUŞTUR</button>
+        <div style="margin: 10px 0; color:#475569;">- VEYA -</div>
+        <input type="text" id="room-input" placeholder="6 Haneli Oda Kodu">
+        <button class="main-btn mode-bot" id="btn-join-room">⚔️ ODAYA KATIL</button>
+    </div>
+
+    <div id="game-screen" class="game-board">
+        <div style="margin-bottom: 5px;">
+            <span id="role-display" class="badge">HAZIRLANIYOR...</span>
+            <span id="turn-status" class="badge" style="color:#fff;">Tahkimat Hazırlığı</span>
+        </div>
+        
+        <div id="placement-controls" class="control-box">
+            <div style="font-weight:bold; margin-bottom:4px; color:#fbbf24;">1. BİRLİK TÜRÜ SEÇ:</div>
+            <div class="btn-group">
+                <button class="sub-btn active" id="btn-T">Enişte (2)</button>
+                <button class="sub-btn" id="btn-R">Dayı (2)</button>
+                <button class="sub-btn" id="btn-K">Uzun Menzilli Nene (1)</button>
+            </div>
+            <div style="font-weight:bold; margin-top:8px; margin-bottom:4px; color:#fbbf24;">2. ATIŞ YÖNÜ SEÇ:</div>
+            <div class="btn-group">
+                <button class="sub-btn active" id="dir-U">⬆️ ÜST</button>
+                <button class="sub-btn" id="dir-D">⬇️ ALT</button>
+                <button class="sub-btn" id="dir-L">⬅️ SOL</button>
+                <button class="sub-btn" id="dir-R">➡️ SAĞ</button>
+            </div>
+            <button class="main-btn mode-online" style="width:100%; margin:10px 0 0 0; padding:10px;" id="btn-finalize">⚔️ DEFANSI KİLİTLE</button>
+        </div>
+
+        <div id="movement-controls" class="control-box" style="display: none;">
+            <div style="font-weight:bold; margin-bottom:6px; color:#34d399;">🎮 KOMANDO SEVK MERKEZİ</div>
+            <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; width: 150px; margin: 0 auto;">
+                <div></div><button class="nav-btn" id="mv-U">⬆️</button><div></div>
+                <button class="nav-btn" id="mv-L">⬅️</button><div></div><button class="nav-btn" id="mv-R">➡️</button>
+                <div></div><button class="nav-btn" id="mv-D">⬇️</button><div></div>
+            </div>
+            <p style="font-size:10px; color:#94a3b8; margin:4px 0 0 0;">Haritadan parlayan komandoyu seçip oklarla hareket ettirin.</p>
+        </div>
+
+        <div class="grids-container">
+            <div>
+                <p style="font-size:11px; margin:3px; color:#4ade80; font-weight:bold;">🟢 ANANIN ARAZİSİ (Savunman)</p>
+                <div id="my-grid" class="grid"></div>
+            </div>
+            <div>
+                <p style="font-size:11px; margin:3px; color:#f87171; font-weight:bold;">🔴 ELTİNİN ARAZİSİ (Sızma Alanı)</p>
+                <div id="enemy-grid" class="grid"></div>
+            </div>
+        </div>
+        
+        <div id="log">>> Ordunu yerleştir ve defansı kilitle.</div>
+        <button id="restart-btn" class="main-btn" style="display:none; background:#dc2626; border:none;">🔄 YENİ SAVAŞ BAŞLAT</button>
+    </div>
+
+<script>
+    // Global Kurallar ve Altyapı
+    let gameMode = "bot"; let roomCode = ""; let myRole = "host"; let isReady = false;
+    let currentUnit = 'T'; let currentDir = 'U'; let turn = "host";
+    let db;
+
+    const limits = { 'T': 2, 'R': 2, 'K': 1 }; 
+    const ranges = { 'T': 2, 'R': 3, 'K': 5, 'C': 4 }; 
+    const dirSymbols = { 'U': '↑', 'D': '↓', 'L': '←', 'R': '→' };
+    const validEntries = [0, 4, 9, 40, 49, 90, 94, 99]; 
+
+    let myUnits = {}; let enemyUnits = {}; 
+    let komandolar = []; let enemyKomandolar = []; 
+    let selectedKomandoIndex = null; let remainingKomandos = 3;
+
+    function bindTouch(elementId, callback) {
+        const element = typeof elementId === 'string' ? document.getElementById(elementId) : elementId;
+        if (!element) return;
+        let triggered = false;
+        function handler(e) {
+            e.preventDefault();
+            if (!triggered) {
+                triggered = true;
+                setTimeout(() => { triggered = false; }, 150);
+                callback();
+            }
+        }
+        element.addEventListener('touchstart', handler, { passive: false });
+        element.addEventListener('click', handler, { passive: false });
+    }
+
+    bindTouch('btn-play-bot', () => startGameMode("bot"));
+    bindTouch('btn-show-lobby', () => {
+        document.getElementById('menu-screen').style.display = 'none';
+        document.getElementById('lobby-screen').style.display = 'block';
+        initFirebase();
+    });
+    bindTouch('btn-create-room', createRoom);
+    bindTouch('btn-join-room', joinRoom);
+
+    bindTouch('btn-T', () => selectUnit('T'));
+    bindTouch('btn-R', () => selectUnit('R'));
+    bindTouch('btn-K', () => selectUnit('K'));
+    bindTouch('dir-U', () => selectDirection('U'));
+    bindTouch('dir-D', () => selectDirection('D'));
+    bindTouch('dir-L', () => selectDirection('L'));
+    bindTouch('dir-R', () => selectDirection('R'));
+    bindTouch('btn-finalize', finalizePlacement);
+
+    bindTouch('mv-U', () => moveKomando('U'));
+    bindTouch('mv-D', () => moveKomando('D'));
+    bindTouch('mv-L', () => moveKomando('L'));
+    bindTouch('mv-R', () => moveKomando('R'));
+    bindTouch('restart-btn', () => location.reload());
+
+    function initFirebase() {
+        if(!db) {
+            const firebaseConfig = { databaseURL: "https://warstretej-default-rtdb.firebaseio.com/" };
+            firebase.initializeApp(firebaseConfig);
+            db = firebase.database();
+        }
+    }
+
+    function startGameMode(mode) {
+        gameMode = mode;
+        document.getElementById('menu-screen').style.display = 'none';
+        document.getElementById('lobby-screen').style.display = 'none';
+        document.getElementById('game-screen').style.display = 'flex';
+        document.getElementById('role-display').textContent = mode === "bot" ? "🤖 SİMÜLASYON" : "📡 BAĞLANIYOR...";
+        buildGrids();
+    }
+
+    function createRoom() {
+        roomCode = Math.floor(100000 + Math.random() * 900000).toString();
+        myRole = "host"; gameMode = "online";
+        db.ref('war_online_v11/' + roomCode).set({
+            status: "waiting", turn: "host", hostReady: false, guestReady: false
+        }).then(() => {
+            document.getElementById('lobby-screen').innerHTML = `
+                <h3 style='color:#34d399;'>ODA KODU</h3>
+                <input type='text' value='${roomCode}' readonly style='font-size:24px; color:#fbbf24; letter-spacing:4px;'>
+                <p style='font-size:11px; color:#94a3b8;'>Arkadaşının girmesini bekle...</p>
+            `;
+            db.ref('war_online_v11/' + roomCode + '/status').on('value', snap => {
+                if(snap.val() === "playing") startOnlineGame();
+            });
+        });
+    }
+
+    function joinRoom() {
+        let code = document.getElementById('room-input').value.trim();
+        if(!code) return alert("Kod girmedin!");
+        roomCode = code; myRole = "guest"; gameMode = "online";
+        db.ref('war_online_v11/' + roomCode).once('value', snap => {
+            if(!snap.exists()) { alert("Oda bulunamadı!"); } 
+            else {
+                db.ref('war_online_v11/' + roomCode).update({ status: "playing" });
+                startOnlineGame();
+            }
+        });
+    }
+
+    function startOnlineGame() {
+        startGameMode("online");
+        document.getElementById('role-display').textContent = myRole === "host" ? "1. OYUNCU" : "2. OYUNCU";
+        setupOnlineSync();
+    }
+
+    function selectUnit(u) {
+        currentUnit = u;
+        document.querySelectorAll('#placement-controls .btn-group:nth-of-type(1) .sub-btn').forEach(b => b.classList.remove('active'));
+        document.getElementById(`btn-${u}`).classList.add('active');
+    }
+
+    function selectDirection(d) {
+        currentDir = d;
+        document.querySelectorAll('#placement-controls .btn-group:nth-of-type(2) .sub-btn').forEach(b => b.classList.remove('active'));
+        document.getElementById(`dir-${d}`).classList.add('active');
+    }
+
+    function buildGrids() {
+        const myGrid = document.getElementById('my-grid');
+        const enemyGrid = document.getElementById('enemy-grid');
+        myGrid.innerHTML = ''; enemyGrid.innerHTML = '';
+        for(let i=0; i<100; i++) {
+            let cellM = document.createElement('div'); cellM.className = 'cell'; cellM.id = `my-${i}`;
+            myGrid.appendChild(cellM); bindTouch(cellM, () => handleMyCellClick(i));
+            let cellE = document.createElement('div'); cellE.className = 'cell'; cellE.id = `enemy-${i}`;
+            enemyGrid.appendChild(cellE); bindTouch(cellE, () => handleEnemyCellClick(i));
+        }
+    }
+
+    function handleMyCellClick(id) {
+        if(isReady) return;
+        if(myUnits[id]) { delete myUnits[id]; } 
+        else {
+            let currentCount = Object.values(myUnits).filter(x => x.type === currentUnit).length;
+            if(currentCount >= limits[currentUnit]) return;
+            myUnits[id] = { type: currentUnit, dir: currentDir, alive: true };
+        }
+        renderMyGrid();
+    }
+
+    function renderMyGrid() {
+        for(let i=0; i<100; i++) {
+            let cell = document.getElementById(`my-${i}`);
+            cell.className = 'cell'; cell.textContent = '';
+            if(myUnits[i]) {
+                cell.classList.add(myUnits[i].type);
+                if(!myUnits[i].alive) cell.classList.add('dead');
+                cell.textContent = myUnits[i].type + dirSymbols[myUnits[i].dir];
+            }
+            if(enemyKomandolar.includes(i)) {
+                cell.classList.add('komando');
+                cell.textContent = "⚡";
+            }
+        }
+    }
+
+    function finalizePlacement() {
+        let total = Object.keys(myUnits).length;
+        if(total < 5) { alert("Önce tüm sülaleyi (2 Enişte, 2 Dayı, 1 Nene) dizmelisin!"); return; }
+        
+        isReady = true;
+        document.getElementById('placement-controls').style.display = 'none';
+        document.getElementById('movement-controls').style.display = 'block';
+
+        if(gameMode === "bot") {
+            generateBotDefense();
+            document.getElementById('turn-status').textContent = "SENİN SIRAN";
+            logMsg("Savunma kilitlendi. Bot pususunu kurdu! Sızma Başlasın.", "blue");
+        } else {
+            let syncData = {};
+            if(myRole === "host") { syncData['hostUnits'] = myUnits; syncData['hostReady'] = true; } 
+            else { syncData['guestUnits'] = myUnits; syncData['guestReady'] = true; }
+            db.ref('war_online_v11/' + roomCode).update(syncData);
+            logMsg("Defans kilitlendi. Rakip bekleniyor...", "blue");
+        }
+    }
+
+    function generateBotDefense() {
+        const types = ['T', 'T', 'R', 'R', 'K']; const dirs = ['U', 'D', 'L', 'R'];
+        enemyUnits = {};
+        types.forEach(type => {
+            let placed = false;
+            while(!placed) {
+                let id = Math.floor(Math.random() * 100);
+                if(!enemyUnits[id]) {
+                    enemyUnits[id] = { type: type, dir: dirs[Math.floor(Math.random() * 4)], alive: true };
+                    placed = true;
+                }
+            }
+        });
+    }
+
+    function handleEnemyCellClick(id) {
+        if(!isReady || turn !== myRole) return;
+
+        let kIndex = komandolar.indexOf(id);
+        if(kIndex > -1) {
+            selectedKomandoIndex = kIndex;
+            logMsg(`Komando seçildi! Harekete hazır.`, "blue");
+            renderEnemyGrid();
+            return;
+        }
+
+        if(komandolar.length < 3 && remainingKomandos > 0) {
+            if(validEntries.includes(id)) {
+                komandolar.push(id); remainingKomandos--;
+                selectedKomandoIndex = komandolar.length - 1;
+                logMsg(`Komando sızdırıldı!`, "blue");
+                checkLineOfSight(id);
+                if(gameMode === "online") { updateFirebaseGame(); } else { renderEnemyGrid(); checkVictoryCondition(); }
+            } else {
+                logMsg("Sadece sınır giriş noktalarından sızabilirsin!", "red");
+            }
+        }
+    }
+
+    function checkLineOfSight(komandoPos) {
+        let kr = Math.floor(komandoPos / 10); let kc = komandoPos % 10;
+        let insideEnemyRange = false; let enemyLoc = null;
+
+        for(let loc in enemyUnits) {
+            let enemy = enemyUnits[loc]; if(!enemy.alive) continue;
+            let er = Math.floor(parseInt(loc) / 10); let ec = parseInt(loc) % 10;
+            let range = ranges[enemy.type];
+
+            let coveredCells = []; let tr = er, tc = ec;
+            for(let step = 1; step <= range; step++) {
+                if(enemy.dir === 'U') tr--; if(enemy.dir === 'D') tr++;
+                if(enemy.dir === 'L') tc--; if(enemy.dir === 'R') tc++;
+                if(tr >= 0 && tr < 10 && tc >= 0 && tc < 10) { coveredCells.push(tr * 10 + tc); } else break;
+            }
+
+            if(coveredCells.includes(komandoPos)) {
+                insideEnemyRange = true; enemyLoc = loc;
+                break;
+            }
+        }
+
+        if(insideEnemyRange) {
+            let er = Math.floor(parseInt(enemyLoc) / 10); let ec = parseInt(enemyLoc) % 10;
+            let distance = Math.max(Math.abs(kr - er), Math.abs(kc - ec));
+
+            if(distance <= ranges['C']) {
+                enemyUnits[enemyLoc].alive = false;
+                logMsg(`💥 KOMANDO ÖNCELİĞİ! Menzildeki düşman saf dışı!`, "blue");
+            } else {
+                logMsg(`💀 PUSU! Menzile giremeden vuruldun, komando düştü!`, "red");
+                komandolar.splice(selectedKomandoIndex, 1);
+                selectedKomandoIndex = null;
+            }
+        }
+    }
+
+    function moveKomando(dir) {
+        if(selectedKomandoIndex === null || turn !== myRole) return;
+        let currentPos = komandolar[selectedKomandoIndex];
+        let r = Math.floor(currentPos / 10); let c = currentPos % 10;
+
+        if(dir === 'U') r--; if(dir === 'D') r++; if(dir === 'L') c--; if(dir === 'R') c++;
+
+        if(r >= 0 && r < 10 && c >= 0 && c < 10) {
+            let newPos = r * 10 + c;
+            if(komandolar.includes(newPos)) return;
+
+            komandolar[selectedKomandoIndex] = newPos;
+            checkLineOfSight(newPos);
+            
+            if(gameMode === "bot") {
+                turn = "guest"; document.getElementById('turn-status').textContent = "BOTUN SIRASI";
+                renderEnemyGrid(); checkVictoryCondition();
+                setTimeout(botTurnLogic, 700);
+            } else {
+                turn = (myRole === "host") ? "guest" : "host";
+                updateFirebaseGame();
+            }
+        }
+    }
+
+    function botTurnLogic() {
+        if(gameMode !== "bot" || turn === "host") return;
+        if(enemyKomandolar.length < 3 && Math.random() > 0.4) {
+            let entry = validEntries[Math.floor(Math.random() * validEntries.length
+                                              
